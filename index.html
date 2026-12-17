@@ -352,6 +352,38 @@
     let currentStatus = "全部狀態";
     let currentSearch = "";
 
+    // localStorage 儲存 key（用來記住網頁上修改過的觀看狀態）
+    const STORAGE_KEY = "mediaList_status_overrides_v1";
+
+    // 從 localStorage 讀取已儲存的狀態對應表 { "片名": "狀態" }
+    function loadSavedStatuses() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        return raw ? JSON.parse(raw) : {};
+      } catch (e) {
+        return {};
+      }
+    }
+
+    // 將修改後的狀態寫入 localStorage
+    function saveStatusOverride(title, newStatus) {
+      try {
+        const saved = loadSavedStatuses();
+        saved[title] = newStatus;
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
+      } catch (e) {
+        // 若瀏覽器停用 localStorage 則略過
+      }
+    }
+
+    // 頁面載入時，優先套用 localStorage 中記住的觀看狀態
+    const savedStatuses = loadSavedStatuses();
+    mediaList.forEach((item) => {
+      if (item.title && savedStatuses[item.title] && STATUS_STYLES[savedStatuses[item.title]]) {
+        item.status = savedStatuses[item.title];
+      }
+    });
+
     // 取得 DOM 元素
     const statsSummaryEl = document.getElementById("stats-summary");
     const categoryTabsEl = document.getElementById("category-tabs");
@@ -444,6 +476,12 @@
       const statusClass = STATUS_STYLES[item.status] || STATUS_STYLES["未看"];
       const palette = getPaletteForItem(item.title || "");
       const hasPoster = item.poster && item.poster.trim() !== "";
+      const statusOptions = Object.keys(STATUS_STYLES)
+        .map(
+          (st) =>
+            `<option value="${escapeHTML(st)}" ${st === item.status ? "selected" : ""}>${escapeHTML(st)}</option>`
+        )
+        .join("");
 
       // 無海報時的莫蘭迪質感佔位區
       const fallbackHTML = `
@@ -478,10 +516,25 @@
           <div class="relative w-full aspect-[2/3] overflow-hidden bg-sand/40">
             ${posterHTML}
 
-            <!-- 右上角：觀看狀態徽章 -->
-            <span class="absolute top-3 right-3 px-2.5 py-1 rounded-full text-xs font-medium border backdrop-blur-sm bg-cream/90 ${statusClass} shadow-sm">
-              ${escapeHTML(item.status)}
-            </span>
+            <!-- 右上角：可直接點擊修改的觀看狀態下拉選單 -->
+            <div class="absolute top-3 right-3">
+              <label class="sr-only">修改 ${escapeHTML(item.title)} 的觀看狀態</label>
+              <select
+                data-title="${escapeHTML(item.title)}"
+                class="status-select appearance-none cursor-pointer pl-3 pr-6 py-1 rounded-full text-xs font-medium border backdrop-blur-sm bg-cream/95 ${statusClass} shadow-sm focus:outline-none focus:ring-2 focus:ring-haze/40 transition"
+                title="點擊切換觀看狀態"
+              >
+                ${statusOptions}
+              </select>
+              <svg
+                class="w-3 h-3 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none opacity-70"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+              >
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7" />
+              </svg>
+            </div>
           </div>
 
           <!-- 資訊區 -->
@@ -549,6 +602,27 @@
       } else {
         emptyStateEl.classList.add("hidden");
         mediaGridEl.innerHTML = filtered.map(createCardHTML).join("");
+
+        // 綁定卡片內「觀看狀態」下拉選單的變更事件
+        mediaGridEl.querySelectorAll(".status-select").forEach((selectEl) => {
+          selectEl.addEventListener("change", (e) => {
+            const title = e.target.dataset.title;
+            const newStatus = e.target.value;
+
+            // 更新記憶體中的資料
+            const targetItem = mediaList.find((item) => item.title === title);
+            if (targetItem) {
+              targetItem.status = newStatus;
+            }
+
+            // 寫入 localStorage 記住修改
+            saveStatusOverride(title, newStatus);
+
+            // 即時更新上方統計數量與篩選/卡片樣式
+            renderStats();
+            renderGrid();
+          });
+        });
       }
     }
 
