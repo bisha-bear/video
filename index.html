@@ -32,7 +32,6 @@
             sans: ['"Noto Sans TC"', 'system-ui', '-apple-system', 'sans-serif'],
           },
           colors: {
-            // 莫蘭迪基礎色票（無綠色）
             oat: '#F2EFEA',       // 背景：莫蘭迪燕麥灰米色
             cream: '#FAF8F5',     // 次要表面：微暖白
             ink: '#3E3A36',       // 主文字：深炭褐灰
@@ -43,6 +42,7 @@
             rosewood: '#B5838D',  // 輔助強調色：煙燻陶土粉 / 豆沙色
             clay: '#C8A298',      // 淺陶土粉
             stone: '#9C958E',     // 暖石灰
+            sage: '#819A88',      // 莫蘭迪鼠尾草綠（看完狀態用）
           },
         },
       },
@@ -147,6 +147,7 @@
               >
                 <option value="全部狀態">全部狀態</option>
                 <option value="追劇">追劇</option>
+                <option value="看完">看完</option>
                 <option value="待看">待看</option>
                 <option value="未看">未看</option>
                 <option value="棄劇">棄劇</option>
@@ -222,20 +223,17 @@
   <script>
     /**
      * =========================================================================
-     * 🎬 你的個人片單資料區 (mediaList)
+     * 🎬 片單資料區 (mediaList)
      * -------------------------------------------------------------------------
-     * 未來想新增、修改或刪除影片，只要直接編輯下方陣列即可！
-     * 上傳到 GitHub 後，GitHub Pages 就會自動更新網頁。
-     *
      * 欄位說明：
      * - title    : 片名（必填）
      * - category : 分類，請填寫 '電視劇' | '動漫' | '綜藝' | '電影'
      * - country  : 國家或地區（例如：'韓國'、'日本'、'台灣'、'美國'、'中國'）
-     * - status   : 觀看狀態，請填寫 '追劇' | '待看' | '未看' | '棄劇'
-     * - airDate  : 播出時間（可填寫日期如 '2024-03-09'，或 '待播'、'待開機'）
+     * - status   : 觀看狀態，請填寫 '追劇' | '看完' | '待看' | '未看' | '棄劇'
+     * - airDate  : 播出時間（可填寫日期如 '2026-12-16'，或 '待播'、'待開機'）
      * - cast     : 主演（文字顯示，多人可用頓號分隔）
      * - episodes : 總集數（例如：'共 16 集'、'劇場版 1 集'、'更新中'）
-     * - poster   : 海報圖片網址（留空 '' 或網址失效時，會自動顯示莫蘭迪色塊封面）
+     * - poster   : 海報圖片路徑或網址（留空 '' 或失效時會自動顯示莫蘭迪色塊）
      * =========================================================================
      */
     const mediaList = [
@@ -339,7 +337,27 @@
         episodes: "共 30 集",
         poster: "posters/10.jpg"
       },
-      
+      {
+        title: "花開錦繡",
+        category: "電視劇",
+        country: "中國",
+        status: "待看",
+        airDate: "2026-08-09",
+        cast: "丁禹兮、鄧恩熙",
+        episodes: "共 36 集",
+        poster: "posters/11.jpg"
+      },
+      {
+        title: "天才女友",
+        category: "電視劇",
+        country: "中國",
+        status: "待看",
+        airDate: "2026-08-02",
+        cast: "田曦薇、胡一天",
+        episodes: "共 28 集",
+        poster: "posters/12.jpg"
+      },
+
       
     ];
 
@@ -352,9 +370,10 @@
     // 分類列表
     const CATEGORIES = ["全部", "電視劇", "動漫", "綜藝", "電影"];
 
-    // 觀看狀態對應的莫蘭迪徽章樣式（皆不使用綠色）
+    // 觀看狀態對應的莫蘭迪徽章樣式
     const STATUS_STYLES = {
       "追劇": "bg-[#6D8299]/15 text-[#4B6178] border-[#6D8299]/30", // 霧霾藍
+      "看完": "bg-[#819A88]/18 text-[#4E6956] border-[#819A88]/35", // 莫蘭迪鼠尾草綠
       "待看": "bg-[#B5838D]/18 text-[#8A5661] border-[#B5838D]/35", // 煙燻豆沙粉
       "未看": "bg-[#9C958E]/18 text-[#635D57] border-[#9C958E]/30", // 暖霧石灰
       "棄劇": "bg-[#C8A298]/22 text-[#80554A] border-[#C8A298]/40", // 淺陶土褐
@@ -425,10 +444,41 @@
         .replace(/'/g, "&#39;");
     }
 
+    // 判斷是否為「待播 / 待開機 / 未定」等未開播狀態
+    function isPendingAirDate(airDate) {
+      const value = (airDate || "").trim();
+      if (!value) return true;
+      return value.includes("待播") || value.includes("待開機") || value.includes("未定") || value.includes("待公布");
+    }
+
+    // 將播出時間排序：待播/待開機固定在最上面，其餘日期由新到舊
+    function compareByAirDateDesc(a, b) {
+      const aPending = isPendingAirDate(a.airDate);
+      const bPending = isPendingAirDate(b.airDate);
+
+      if (aPending && !bPending) return -1;
+      if (!aPending && bPending) return 1;
+      if (aPending && bPending) return 0;
+
+      // 將 '2026-12-16' 或 '2026/12/16' 轉成時間戳記進行比較
+      const aTime = Date.parse((a.airDate || "").replace(/\//g, "-"));
+      const bTime = Date.parse((b.airDate || "").replace(/\//g, "-"));
+
+      const aValid = !Number.isNaN(aTime);
+      const bValid = !Number.isNaN(bTime);
+
+      if (aValid && bValid) return bTime - aTime; // 由新到舊
+      if (aValid && !bValid) return 1;
+      if (!aValid && bValid) return -1;
+
+      return (b.airDate || "").localeCompare(a.airDate || "");
+    }
+
     // 渲染頂部統計摘要
     function renderStats() {
       const total = mediaList.length;
       const watching = mediaList.filter((item) => item.status === "追劇").length;
+      const finished = mediaList.filter((item) => item.status === "看完").length;
       const toWatch = mediaList.filter((item) => item.status === "待看").length;
 
       statsSummaryEl.innerHTML = `
@@ -436,10 +486,13 @@
           共收錄 <strong class="font-semibold text-haze">${total}</strong> 部
         </span>
         <span class="px-3.5 py-1.5 rounded-full bg-cream border border-sand text-ink">
-          追劇中 <strong class="font-semibold text-rosewood">${watching}</strong> 部
+          追劇中 <strong class="font-semibold text-haze">${watching}</strong> 部
         </span>
         <span class="px-3.5 py-1.5 rounded-full bg-cream border border-sand text-ink">
-          待看 <strong class="font-semibold text-taupe">${toWatch}</strong> 部
+          看完 <strong class="font-semibold text-[#5E7865]">${finished}</strong> 部
+        </span>
+        <span class="px-3.5 py-1.5 rounded-full bg-cream border border-sand text-ink">
+          待看 <strong class="font-semibold text-rosewood">${toWatch}</strong> 部
         </span>
       `;
     }
@@ -487,7 +540,7 @@
     // 判斷播出時間是否為特殊狀態（待播 / 待開機）
     function renderAirDateText(airDate) {
       const value = (airDate || "").trim() || "待公布";
-      if (value.includes("待播") || value.includes("待開機") || value.includes("未定")) {
+      if (isPendingAirDate(value)) {
         return `<span class="inline-block px-2 py-0.5 rounded-md bg-rosewood/15 text-[#8A5661] text-xs font-medium">${escapeHTML(value)}</span>`;
       }
       return `<span class="text-ink">${escapeHTML(value)}</span>`;
@@ -600,23 +653,25 @@
       `;
     }
 
-    // 篩選並渲染卡片網格
+    // 篩選、排序並渲染卡片網格
     function renderGrid() {
       const keyword = currentSearch.trim().toLowerCase();
 
-      const filtered = mediaList.filter((item) => {
-        const matchCategory =
-          currentCategory === "全部" || item.category === currentCategory;
-        const matchStatus =
-          currentStatus === "全部狀態" || item.status === currentStatus;
-        const matchKeyword =
-          !keyword ||
-          (item.title || "").toLowerCase().includes(keyword) ||
-          (item.cast || "").toLowerCase().includes(keyword) ||
-          (item.country || "").toLowerCase().includes(keyword);
+      const filtered = mediaList
+        .filter((item) => {
+          const matchCategory =
+            currentCategory === "全部" || item.category === currentCategory;
+          const matchStatus =
+            currentStatus === "全部狀態" || item.status === currentStatus;
+          const matchKeyword =
+            !keyword ||
+            (item.title || "").toLowerCase().includes(keyword) ||
+            (item.cast || "").toLowerCase().includes(keyword) ||
+            (item.country || "").toLowerCase().includes(keyword);
 
-        return matchCategory && matchStatus && matchKeyword;
-      });
+          return matchCategory && matchStatus && matchKeyword;
+        })
+        .sort(compareByAirDateDesc); // 播出時間由新到舊，待播/待開機在最上面
 
       if (filtered.length === 0) {
         mediaGridEl.innerHTML = "";
